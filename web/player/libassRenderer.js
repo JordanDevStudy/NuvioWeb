@@ -107,7 +107,11 @@ export class LibassRenderer {
     const layer = this.layer;
     if (!ov || !host || !layer) return;
     const s = ov.style;
-    const geo = `${host.offsetLeft}|${host.offsetTop}|${host.offsetWidth}|${host.offsetHeight}|${s.left}|${s.top}|${s.width}|${s.height}|${s.transform}`;
+    // Com os controles na tela, sobe a legenda o espaço que eles ocupam (igual o
+    // Movi faz com as legendas dele e o YouTube), em vez de ficar por cima deles.
+    const controls = Number(host.player?.videoRenderer?.subtitleControlsPadding) || 0;
+    const lift = controls > 0 ? Math.max(0, Math.round(controls - 24)) : 0;
+    const geo = `${host.offsetLeft}|${host.offsetTop}|${host.offsetWidth}|${host.offsetHeight}|${s.left}|${s.top}|${s.width}|${s.height}|${s.transform}|${lift}`;
     if (geo === this.lastGeo) return;
     this.lastGeo = geo;
     // A camada cobre exatamente o player; o canvas fica onde o vídeo aparece.
@@ -126,7 +130,9 @@ export class LibassRenderer {
     c.top = s.top || "0px";
     c.width = s.width || "100%";
     c.height = s.height || "100%";
-    c.transform = s.transform || "none";
+    const base = s.transform && s.transform !== "none" ? `${s.transform} ` : "";
+    c.transform = `${base}translateY(-${lift}px)`;
+    c.transition = "transform .2s ease";
     c.transformOrigin = s.transformOrigin || "center center";
   }
 
