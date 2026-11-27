@@ -25,6 +25,49 @@
         transform-origin: 0 0;
         background: #0d0d0d;
       }
+      #nvSize {
+        position: fixed;
+        right: 14px;
+        bottom: 14px;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        padding: 4px;
+        border-radius: 999px;
+        background: rgba(14, 16, 27, 0.82);
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+        backdrop-filter: blur(12px);
+        font:
+          600 13px/1 system-ui,
+          sans-serif;
+        color: #fff;
+        opacity: 0;
+        transition: opacity 0.2s;
+      }
+      #nvSize.show,
+      #nvSize:hover {
+        opacity: 1;
+      }
+      #nvSize button {
+        border: 0;
+        border-radius: 999px;
+        min-width: 34px;
+        height: 30px;
+        padding: 0 10px;
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      #nvSize button:hover {
+        background: rgba(255, 255, 255, 0.16);
+      }
+      #nvSize output {
+        min-width: 46px;
+        text-align: center;
+        opacity: 0.85;
+      }
     </style>
   </head>
   <body>
@@ -46,6 +89,12 @@
       allow="fullscreen; autoplay; encrypted-media; picture-in-picture"
       allowfullscreen
     ></iframe>
+    <div id="nvSize" aria-label="Tamanho da interface">
+      <button type="button" id="nvSizeDown" title="Diminuir (tecla -)">A&minus;</button>
+      <output id="nvSizeVal">100%</output>
+      <button type="button" id="nvSizeUp" title="Aumentar (tecla +)">A+</button>
+      <button type="button" id="nvSizeReset" title="Voltar ao padrão (tecla 0)">&#8634;</button>
+    </div>
     <script>
       (function () {
         // A interface do Nuvio é feita para TV (vista a ~3 m). No monitor ela
@@ -54,9 +103,21 @@
         // O zoom do navegador (Ctrl + / Ctrl -) continua valendo.
         var MIN_W = 1920,
           MAX_W = 2600,
-          DENSITY = 1.35,
-          MIN_H = 960;
+          DENSITY = 1.35;
         var frame = document.getElementById("app");
+        var box = document.getElementById("nvSize");
+        var out = document.getElementById("nvSizeVal");
+
+        // Tamanho da interface escolhido por você (1 = padrão). Fica salvo.
+        var UI_MIN = 0.6,
+          UI_MAX = 2;
+        var ui = 1;
+        try {
+          var q = parseFloat(new URLSearchParams(location.search).get("tamanho"));
+          var saved = parseFloat(localStorage.getItem("nvUiSize"));
+          ui = isFinite(q) && q > 0 ? q : isFinite(saved) && saved > 0 ? saved : 1;
+        } catch (e) {}
+        ui = Math.max(UI_MIN, Math.min(UI_MAX, ui));
 
         function browserZoom() {
           // outerWidth não muda com o zoom; innerWidth sim.
@@ -69,9 +130,10 @@
           var zoom = browserZoom();
           var physicalW = innerWidth * zoom;
           var virtualW = Math.min(MAX_W, Math.max(MIN_W, physicalW * DENSITY)) / zoom;
-          virtualW = Math.max(virtualW, 1400);
-          var z = Math.min(innerWidth / virtualW, innerHeight / MIN_H);
-          return Math.max(0.25, Math.min(z, 2));
+          virtualW = Math.max(virtualW, 1400) / ui;
+          var virtualH = virtualW / 2; // mesma proporção do padrão (1920x960)
+          var z = Math.min(innerWidth / virtualW, innerHeight / virtualH);
+          return Math.max(0.2, Math.min(z, 4));
         }
 
         function fit() {
@@ -80,6 +142,51 @@
           frame.style.height = Math.round(innerHeight / z) + "px";
           frame.style.transform = z === 1 ? "none" : "scale(" + z + ")";
         }
+
+        var boxTimer = null;
+        function setUi(v, quiet) {
+          ui = Math.max(UI_MIN, Math.min(UI_MAX, Math.round(v * 20) / 20));
+          try {
+            localStorage.setItem("nvUiSize", String(ui));
+          } catch (e) {}
+          out.textContent = Math.round(ui * 100) + "%";
+          fit();
+          if (quiet) return;
+          box.classList.add("show");
+          clearTimeout(boxTimer);
+          boxTimer = setTimeout(function () {
+            box.classList.remove("show");
+          }, 1800);
+        }
+        out.textContent = Math.round(ui * 100) + "%";
+        document.getElementById("nvSizeUp").onclick = function () {
+          setUi(ui + 0.1);
+        };
+        document.getElementById("nvSizeDown").onclick = function () {
+          setUi(ui - 0.1);
+        };
+        document.getElementById("nvSizeReset").onclick = function () {
+          setUi(1);
+        };
+        // O app (dentro do iframe) avisa quando você aperta + / - / 0.
+        addEventListener("message", function (e) {
+          if (e.source !== frame.contentWindow || !e.data || e.data.nvUiSize == null) return;
+          var d = e.data.nvUiSize;
+          setUi(d === 0 ? 1 : ui + d * 0.1);
+        });
+        // O app avisa quando o mouse chega perto do canto inferior direito.
+        addEventListener("message", function (e) {
+          if (e.source !== frame.contentWindow || !e.data || e.data.nvCorner == null) return;
+          box.classList.toggle("show", Boolean(e.data.nvCorner) || box.matches(":hover"));
+        });
+
+        // Mesmas teclas quando o foco está na página de fora (ex.: depois de clicar em A+).
+        addEventListener("keydown", function (e) {
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
+          if (e.key === "+" || e.key === "=") setUi(ui + 0.1);
+          else if (e.key === "-" || e.key === "_") setUi(ui - 0.1);
+          else if (e.key === "0") setUi(1);
+        });
 
         function focusApp() {
           try {

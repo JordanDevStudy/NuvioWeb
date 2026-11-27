@@ -38,3 +38,7 @@ arquivos originais, então a atualização diária a partir do oficial não dá 
 | Cards         | botão direito ou clique segurado = menu de opções (como segurar OK) · na lista de streams: Reproduzir, Copiar link da stream, Abrir em nova aba | segurar Enter                                                                              |
 | Player        | mexer = mostra controles · clique = pausa · duplo clique = tela cheia · rodinha = volume · clique na barra = pular                              | Espaço/K = pausa · F = tela cheia · P = janela flutuante · M = mudo · ← → = voltar/avançar |
 | Geral         |                                                                                                                                                 | / = buscar · ? = lista de atalhos                                                          |
+
+## Tamanho da interface
+
+A página de fora (`index.html`) reescala o app. Para ajustar: teclas `+` / `-` / `0`, ou os botões A− / A+ que aparecem no canto inferior direito. A escolha fica salva no navegador (`nvUiSize`); `?tamanho=1.2` na URL força um valor.

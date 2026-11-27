@@ -556,6 +556,50 @@
   );
 
   /* ---------------------------------------------------------------- *
+   * Tamanho da interface: + / - / 0 (e o controle no canto da tela)     *
+   * avisam a página de fora (web/index.html), que reescala o app.      *
+   * ---------------------------------------------------------------- */
+  function toParent(msg) {
+    try {
+      if (window.parent && window.parent !== window) window.parent.postMessage(msg, "*");
+    } catch (err) {}
+  }
+
+  document.addEventListener(
+    "keydown",
+    function (e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || isEditable(e.target) || inPlayer()) return;
+      if (e.key === "+" || e.key === "=") {
+        stop(e);
+        toParent({ nvUiSize: 1 });
+      } else if (e.key === "-" || e.key === "_") {
+        stop(e);
+        toParent({ nvUiSize: -1 });
+      } else if (e.key === "0") {
+        stop(e);
+        toParent({ nvUiSize: 0 });
+      }
+    },
+    true
+  );
+
+  var cornerNear = false;
+  document.addEventListener(
+    "mousemove",
+    function (e) {
+      var z = 1;
+      try {
+        z = window.top.innerWidth / window.innerWidth || 1;
+      } catch (err) {}
+      var near = (innerWidth - e.clientX) * z < 220 && (innerHeight - e.clientY) * z < 90;
+      if (near === cornerNear) return;
+      cornerNear = near;
+      toParent({ nvCorner: near });
+    },
+    { capture: true, passive: true }
+  );
+
+  /* ---------------------------------------------------------------- *
    * Luz ambiente: pega a arte do título em destaque (tela inicial ou   *
    * detalhes) e usa ela desfocada atrás da interface (web/theme.css).  *
    * ---------------------------------------------------------------- */
@@ -668,6 +712,7 @@
     ["F ou duplo clique", "Tela cheia"],
     ["P", "Janela flutuante (Picture-in-Picture)"],
     ["M / rodinha no player", "Mudo / volume"],
+    ["+ / - / 0", "Aumentar / diminuir / padrão do tamanho da interface"],
     ["?", "Mostrar ou esconder esta lista"]
   ];
   function toggleHelp(force) {
