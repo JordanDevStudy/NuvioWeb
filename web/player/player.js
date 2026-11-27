@@ -15,6 +15,30 @@ function log(msg) {
   status.textContent = msg;
 }
 
+// Proxy (Cloudflare Worker) para links que bloqueiam sites (CORS). Fica salvo.
+const proxyInput = $("proxy");
+const PROXY_KEY = "nvPlayerProxy";
+try {
+  proxyInput.value = localStorage.getItem(PROXY_KEY) || "";
+} catch {
+  /* sem storage */
+}
+proxyInput.addEventListener("change", () => {
+  const v = proxyInput.value.trim().replace(/\/+$/, "");
+  proxyInput.value = v;
+  try {
+    if (v) localStorage.setItem(PROXY_KEY, v);
+    else localStorage.removeItem(PROXY_KEY);
+  } catch {
+    /* sem storage */
+  }
+  if (currentUrl) open(currentUrl);
+});
+function viaProxy(url) {
+  const proxy = proxyInput.value.trim();
+  return proxy ? `${proxy}/?url=${encodeURIComponent(url)}` : url;
+}
+
 let fontsPromise = Promise.resolve([]);
 let currentUrl = "";
 
@@ -85,11 +109,36 @@ player.addEventListener("subtitletrackchange", () => {
   }
   lastSubId = id;
 });
-player.addEventListener("error", () => {
-  log(
-    "Não consegui abrir esse link. Se o vídeo também não tocar, o servidor do link bloqueia sites (CORS)."
-  );
+// Quando falha, testa o link direto e diz o motivo em português.
+async function diagnose(url, playerError) {
+  let verdict;
+  try {
+    const res = await fetch(url, { headers: { Range: "bytes=0-1023" } });
+    if (res.status === 206 || res.status === 200) {
+      const host = new URL(res.url).host;
+      verdict = `O link responde (HTTP ${res.status}, ${host}), então o problema é no player: ${playerError || "erro desconhecido"}`;
+    } else if (res.status === 403 || res.status === 404 || res.status === 410) {
+      verdict = `O link expirou ou foi negado (HTTP ${res.status}). Copie de novo no Nuvio e tente logo em seguida.`;
+    } else {
+      verdict = `O servidor do link respondeu HTTP ${res.status}.`;
+    }
+  } catch (err) {
+    verdict = proxyInput.value.trim()
+      ? "BLOQUEADO mesmo com o proxy: confira se o endereço do worker está certo e publicado."
+      : "BLOQUEADO: o servidor desse link não deixa sites lerem o vídeo (CORS). " +
+        "Coloque o endereço do seu Cloudflare Worker no campo Proxy.";
+  }
+  log(verdict);
+  console.warn("[teste-player] diagnóstico:", verdict, playerError || "");
+}
+
+let failTimer = null;
+player.addEventListener("error", (e) => {
+  const msg = e?.detail?.message || e?.detail?.error?.message || e?.message || "";
+  clearTimeout(failTimer);
+  diagnose(viaProxy(currentUrl), msg);
 });
+player.addEventListener("trackschange", () => clearTimeout(failTimer));
 
 function open(url) {
   url = String(url || "").trim();
@@ -106,7 +155,8 @@ function open(url) {
     player.setSubtitleRenderer(null);
   }
   log("Abrindo…");
-  fontsPromise = loadMkvFonts(url, log).then((fonts) => {
+  const playUrl = viaProxy(url);
+  fontsPromise = loadMkvFonts(playUrl, log).then((fonts) => {
     if (url === currentUrl) {
       log(
         fonts.length
@@ -116,7 +166,10 @@ function open(url) {
     }
     return fonts;
   });
-  player.src = url;
+  player.src = playUrl;
+  // Se em 20 s nem as faixas apareceram, roda o diagnóstico mesmo sem erro.
+  clearTimeout(failTimer);
+  failTimer = setTimeout(() => diagnose(playUrl, "nada carregou em 20 s"), 20000);
 }
 
 $("form").addEventListener("submit", (e) => {
