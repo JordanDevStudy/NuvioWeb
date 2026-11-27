@@ -47,6 +47,7 @@ jobs:
         run: |
           cp web.properties local.properties
           npm ci --no-audit --no-fund
+          npm i --no-save --no-audit --no-fund movi-player@0.4.1 jassub@2.5.38
           node web/patch.mjs prebuild
           npm run build
           node web/patch.mjs postbuild

@@ -273,6 +273,15 @@
         }
       },
       {
+        label: "Abrir no player novo (legendas do MKV)",
+        disabled: !link || link.indexOf("magnet:") === 0,
+        run: function () {
+          var page = new URL("teste-player.html", location.href);
+          page.searchParams.set("url", link);
+          window.open(page.href, "_blank", "noopener");
+        }
+      },
+      {
         label: "Abrir link em nova aba",
         disabled: !link || link.indexOf("magnet:") === 0,
         run: function () {

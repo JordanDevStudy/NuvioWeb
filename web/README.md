@@ -17,6 +17,12 @@ arquivos originais, então a atualização diária a partir do oficial não dá 
   cores da marca Nuvio (azul-marinho + gradiente ciano → violeta); nos outros temas de
   Aparência segue a cor escolhida. Inclui a luz ambiente (a arte em destaque desfocada
   atrás da interface), vidro fosco no menu/diálogos e o anel em gradiente no card em foco.
+- `player/` — página de teste do player novo (`/teste-player.html`): o **Movi Player**
+  (FFmpeg em WebAssembly) toca o vídeo e o **libass** (via JASSUB, o mesmo motor de
+  legendas do mpv) desenha as legendas embutidas do MKV com estilo, posição e as fontes
+  anexadas no arquivo. SRT/WebVTT ganham o visual padrão do mpv. Abre com
+  `?url=<link>` ou pelo menu da stream ("Abrir no player novo"). Só funciona com links
+  que liberam CORS.
 - `manifest.webmanifest`, `sw.js`, `icons/` — permitem instalar o Nuvio como app
   (Chrome/Edge: ícone de instalar na barra de endereço). O service worker não guarda
   cache, então nunca abre versão velha.

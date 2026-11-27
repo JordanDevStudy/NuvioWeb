@@ -9,6 +9,7 @@
 import { readFile, writeFile, copyFile, rename, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildPlayer } from "./player/build.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dist = path.join(root, "dist");
@@ -138,6 +139,8 @@ async function postbuild() {
   for (const icon of ["icon-192.png", "icon-512.png", "maskable-192.png", "maskable-512.png"]) {
     await copyFile(path.join(root, "web", "icons", icon), path.join(dist, "icons", icon));
   }
+  // Página de teste do player novo (Movi + libass): /teste-player.html
+  await buildPlayer(root, dist);
   await writeFile(path.join(dist, ".nojekyll"), "");
   console.log("Nuvio Web: postbuild ok");
 }
