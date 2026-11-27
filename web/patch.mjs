@@ -100,6 +100,15 @@ async function prebuild() {
     },`
     ]
   ]);
+  // Tela de streams: deixa o web-browser.js achar a stream de cada card
+  // (para o menu "Copiar link da stream" do clique segurado / botão direito).
+  await replaceInFile("js/ui/screens/stream/streamScreenMethods-03-mount.js", [
+    [
+      `this.container = document.getElementById("stream");`,
+      `this.container = document.getElementById("stream");
+      window.__nvStreamScreen = this;`
+    ]
+  ]);
   console.log("Nuvio Web: prebuild ok");
 }
 

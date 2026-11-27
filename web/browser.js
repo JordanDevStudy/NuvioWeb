@@ -182,8 +182,191 @@
    * controle: abre o menu de opções do item.                           *
    * ---------------------------------------------------------------- */
   var HOLD_MS = 800;
-  function holdCard(card) {
+
+  /* ---------------------------------------------------------------- *
+   * Card de stream: segurar o OK ali já dá play, então o clique       *
+   * segurado / botão direito abre um menu próprio com o link.         *
+   * ---------------------------------------------------------------- */
+  function findStream(card) {
+    var screen = window.__nvStreamScreen;
+    var id = card && card.getAttribute("data-stream-id");
+    if (!screen || !id || typeof screen.getFilteredStreams !== "function") return null;
+    var list = screen.getFilteredStreams() || [];
+    for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
+    return null;
+  }
+
+  function streamLink(stream) {
+    if (!stream) return "";
+    var raw = stream.raw || {};
+    var url = stream.url || stream.externalUrl || raw.url || raw.externalUrl || "";
+    if (url) return String(url);
+    var magnet = stream.magnetUri || raw.magnetUri || "";
+    if (magnet) return String(magnet);
+    var hash = stream.infoHash || raw.infoHash || "";
+    return hash ? "magnet:?xt=urn:btih:" + hash : "";
+  }
+
+  function copyText(text) {
+    function fallback() {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.cssText = "position:fixed;top:-1000px;opacity:0";
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = false;
+      try {
+        ok = document.execCommand("copy");
+      } catch (err) {}
+      ta.remove();
+      return Promise.resolve(ok);
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(function () {
+        return true;
+      }, fallback);
+    }
+    return fallback();
+  }
+
+  function flash(message) {
+    var el = document.createElement("div");
+    el.className = "nv-web-toast";
+    el.textContent = message;
+    el.style.cssText =
+      "position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:100001;" +
+      "background:rgba(20,20,24,.95);color:#fff;padding:18px 32px;border-radius:999px;" +
+      "font-size:26px;box-shadow:0 8px 32px rgba(0,0,0,.5);pointer-events:none";
+    document.body.appendChild(el);
+    setTimeout(function () {
+      el.remove();
+    }, 2200);
+  }
+
+  var streamMenuEl = null;
+  function closeStreamMenu() {
+    if (streamMenuEl) {
+      streamMenuEl.remove();
+      streamMenuEl = null;
+    }
+  }
+
+  function openStreamMenu(card, x, y) {
+    closeStreamMenu();
+    var stream = findStream(card);
+    var link = streamLink(stream);
+    var items = [
+      {
+        label: "Reproduzir",
+        run: function () {
+          pressKey(KEY.ENTER, card);
+        }
+      },
+      {
+        label: "Copiar link da stream",
+        disabled: !link,
+        run: function () {
+          copyText(link).then(function (ok) {
+            flash(ok ? "Link copiado" : "Não consegui copiar o link");
+          });
+        }
+      },
+      {
+        label: "Abrir link em nova aba",
+        disabled: !link || link.indexOf("magnet:") === 0,
+        run: function () {
+          window.open(link, "_blank", "noopener");
+        }
+      }
+    ];
+
+    var menu = document.createElement("div");
+    menu.className = "nv-web-stream-menu";
+    menu.style.cssText =
+      "position:fixed;z-index:100000;min-width:420px;padding:12px;border-radius:20px;" +
+      "background:rgba(22,22,28,.97);border:2px solid rgba(255,255,255,.08);" +
+      "box-shadow:0 16px 48px rgba(0,0,0,.6);backdrop-filter:blur(12px)";
+    items.forEach(function (item) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.textContent = item.label;
+      b.disabled = Boolean(item.disabled);
+      b.style.cssText =
+        "display:block;width:100%;text-align:left;border:0;border-radius:12px;" +
+        "background:transparent;color:" +
+        (item.disabled ? "rgba(255,255,255,.35)" : "#fff") +
+        ";" +
+        "font:inherit;font-size:26px;padding:18px 24px;cursor:" +
+        (item.disabled ? "default" : "pointer");
+      b.addEventListener("mouseenter", function () {
+        if (!item.disabled) b.style.background = "rgba(255,255,255,.1)";
+      });
+      b.addEventListener("mouseleave", function () {
+        b.style.background = "transparent";
+      });
+      b.addEventListener("click", function (e) {
+        stop(e);
+        if (item.disabled) return;
+        closeStreamMenu();
+        item.run();
+      });
+      menu.appendChild(b);
+    });
+    if (!link) {
+      var note = document.createElement("div");
+      note.textContent = "Essa stream só gera o link na hora do play.";
+      note.style.cssText = "color:rgba(255,255,255,.5);font-size:20px;padding:8px 24px 12px";
+      menu.appendChild(note);
+    }
+    document.body.appendChild(menu);
+
+    // Posiciona perto do mouse sem sair da tela.
+    var w = menu.offsetWidth;
+    var h = menu.offsetHeight;
+    var vw = document.documentElement.clientWidth;
+    var vh = document.documentElement.clientHeight;
+    menu.style.left = Math.max(8, Math.min(x, vw - w - 8)) + "px";
+    menu.style.top = Math.max(8, Math.min(y, vh - h - 8)) + "px";
+    streamMenuEl = menu;
+  }
+
+  function isStreamCard(card) {
+    return Boolean(card && card.getAttribute && card.getAttribute("data-action") === "playStream");
+  }
+
+  // Fecha o menu ao clicar fora, rolar ou apertar Esc.
+  document.addEventListener(
+    "mousedown",
+    function (e) {
+      if (streamMenuEl && !streamMenuEl.contains(e.target)) closeStreamMenu();
+    },
+    true
+  );
+  document.addEventListener(
+    "keydown",
+    function (e) {
+      if (!streamMenuEl) return;
+      if (e.key === "Escape" || e.key === "Backspace") stop(e);
+      closeStreamMenu();
+    },
+    true
+  );
+  document.addEventListener(
+    "wheel",
+    function () {
+      closeStreamMenu();
+    },
+    { capture: true, passive: true }
+  );
+
+  function holdCard(card, x, y) {
     if (!card || !document.contains(card)) return;
+    if (isStreamCard(card)) {
+      var r = card.getBoundingClientRect();
+      openStreamMenu(card, x == null ? r.left + 24 : x, y == null ? r.top + 24 : y);
+      return;
+    }
     synthKey("keydown", KEY.ENTER, card);
     setTimeout(function () {
       synthKey("keyup", KEY.ENTER, card);
@@ -202,7 +385,7 @@
       var card = cardFrom(e.target);
       if (!card || isEditable(e.target)) return;
       e.preventDefault();
-      holdCard(card);
+      holdCard(card, e.clientX, e.clientY);
     },
     true
   );
@@ -217,9 +400,11 @@
       if (e.button !== 0 || inPlayer()) return;
       var card = cardFrom(e.target);
       if (!card || isEditable(e.target)) return;
+      var px = e.clientX;
+      var py = e.clientY;
       pressTimer = setTimeout(function () {
         pressFired = true;
-        holdCard(card);
+        holdCard(card, px, py);
       }, 600);
     },
     true
