@@ -32,6 +32,38 @@ export async function buildPlayer(root, dist) {
     legalComments: "none",
     logLevel: "warning"
   });
+  // Plano B: mesmo worker, mas forçando o desenho em Canvas 2D (sem WebGL),
+  // para placas de vídeo/navegadores em que o WebGL deixa a tela preta.
+  const sel =
+    "WebGL2Renderer.isSupported(ctrl) ?? WebGL1Renderer.isSupported(ctrl) ?? new Canvas2DRenderer(ctrl)";
+  await build({
+    entryPoints: [path.join(jassubDir, "dist", "worker", "worker.js")],
+    outfile: path.join(out, "jassub-worker-2d.js"),
+    bundle: true,
+    format: "esm",
+    target: "es2022",
+    minify: true,
+    legalComments: "none",
+    logLevel: "warning",
+    plugins: [
+      {
+        name: "force-2d",
+        setup(b) {
+          b.onLoad({ filter: /jassub[\\/]dist[\\/]worker[\\/]worker\.js$/ }, async (args) => {
+            const { readFile } = await import("node:fs/promises");
+            const src = await readFile(args.path, "utf8");
+            if (!src.includes(sel))
+              throw new Error("JASSUB mudou: seletor de renderer não encontrado");
+            return {
+              contents: src.replace(sel, "new Canvas2DRenderer(ctrl)"),
+              loader: "js",
+              resolveDir: path.dirname(args.path)
+            };
+          });
+        }
+      }
+    ]
+  });
   const copies = [
     ["dist/wasm/jassub-worker.wasm", "jassub-worker.wasm"],
     ["dist/wasm/jassub-worker-modern.wasm", "jassub-worker-modern.wasm"],

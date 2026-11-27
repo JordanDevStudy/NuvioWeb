@@ -4,8 +4,17 @@
 import JASSUB from "jassub";
 
 const asset = (name) => new URL(`./${name}`, import.meta.url).href;
+// Plano B: ?legenda=2d (ou localStorage nvSub2d=1) desenha sem WebGL.
+function force2d() {
+  try {
+    if (new URLSearchParams(location.search).get("legenda") === "2d") return true;
+    return localStorage.getItem("nvSub2d") === "1";
+  } catch {
+    return false;
+  }
+}
 const JASSUB_URLS = {
-  workerUrl: asset("jassub-worker.js"),
+  workerUrl: asset(force2d() ? "jassub-worker-2d.js" : "jassub-worker.js"),
   wasmUrl: asset("jassub-worker.wasm"),
   modernWasmUrl: asset("jassub-worker-modern.wasm"),
   wasmWorkerUrl: asset("jassub-wasm.js"),
@@ -71,24 +80,48 @@ export class LibassRenderer {
   }
 
   // O Movi entrega a camada de legendas dele já no tamanho/posição do vídeo
-  // (com as tarjas pretas descontadas), mas ela fica escondida quando ele não
-  // está desenhando nada. Então o canvas vai ao lado dela e copia a geometria.
+  // (com as tarjas pretas descontadas), mas ela fica dentro do player (shadow
+  // DOM), onde as regras do Movi para canvas deixavam o vídeo preto. Então o
+  // canvas fica FORA do player, numa camada por cima, copiando a geometria.
   mount(container) {
     this.overlay = container || null;
-    const parent = container?.parentNode;
-    if (parent && this.canvas.parentNode !== parent)
-      parent.insertBefore(this.canvas, container.nextSibling);
+    const host = container?.getRootNode?.()?.host || null;
+    if (host && this.host !== host) {
+      this.host = host;
+      let layer = host.parentNode?.querySelector?.(":scope > .nv-sub-layer");
+      if (!layer && host.parentNode) {
+        layer = document.createElement("div");
+        layer.className = "nv-sub-layer";
+        host.parentNode.insertBefore(layer, host.nextSibling);
+      }
+      this.layer = layer;
+    }
+    if (this.layer && this.canvas.parentNode !== this.layer) this.layer.appendChild(this.canvas);
+    this.lastGeo = "";
     this.syncGeometry();
   }
 
   syncGeometry() {
     const ov = this.overlay;
-    if (!ov) return;
+    const host = this.host;
+    const layer = this.layer;
+    if (!ov || !host || !layer) return;
     const s = ov.style;
-    const geo = `${s.left}|${s.top}|${s.width}|${s.height}|${s.transform}`;
+    const geo = `${host.offsetLeft}|${host.offsetTop}|${host.offsetWidth}|${host.offsetHeight}|${s.left}|${s.top}|${s.width}|${s.height}|${s.transform}`;
     if (geo === this.lastGeo) return;
     this.lastGeo = geo;
+    // A camada cobre exatamente o player; o canvas fica onde o vídeo aparece.
+    const l = layer.style;
+    l.position = "absolute";
+    l.left = `${host.offsetLeft}px`;
+    l.top = `${host.offsetTop}px`;
+    l.width = `${host.offsetWidth}px`;
+    l.height = `${host.offsetHeight}px`;
+    l.pointerEvents = "none";
+    l.overflow = "hidden";
+    l.zIndex = "5";
     const c = this.canvas.style;
+    c.position = "absolute";
     c.left = s.left || "0px";
     c.top = s.top || "0px";
     c.width = s.width || "100%";
@@ -213,6 +246,7 @@ export class LibassRenderer {
     const inst = this.instance;
     this.instance = null;
     this.canvas.remove();
+    if (this.layer && !this.layer.childElementCount) this.layer.remove();
     if (inst) {
       try {
         await inst.destroy();
