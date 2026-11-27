@@ -4,13 +4,13 @@
 import JASSUB from "jassub";
 
 const asset = (name) => new URL(`./${name}`, import.meta.url).href;
-// Plano B: ?legenda=2d (ou localStorage nvSub2d=1) desenha sem WebGL.
+// Desenho em Canvas 2D por padrão: em algumas placas/navegadores o modo WebGL
+// do JASSUB pinta o fundo de preto e esconde o vídeo. ?legenda=gl liga o WebGL.
 function force2d() {
   try {
-    if (new URLSearchParams(location.search).get("legenda") === "2d") return true;
-    return localStorage.getItem("nvSub2d") === "1";
+    return new URLSearchParams(location.search).get("legenda") !== "gl";
   } catch {
-    return false;
+    return true;
   }
 }
 const JASSUB_URLS = {
